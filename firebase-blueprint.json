@@ -1,0 +1,239 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated VIDYOXA user profile with active Teacher or Student portal role and WhatsApp contact.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["TEACHER", "STUDENT"] },
+        "status": { "type": "string", "enum": ["ACTIVE"] },
+        "whatsappPhone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Client writes FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Client writes FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "email", "role", "status", "whatsappPhone", "createdAt", "updatedAt"]
+    },
+    "JoinLink": {
+      "title": "JoinLink",
+      "description": "Teacher-generated shareable join link mapping a joinCode to a scheduled Meet class session.",
+      "type": "object",
+      "properties": {
+        "joinCode": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "scheduledAtEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["joinCode", "sessionId", "subject", "topic", "teacherId", "teacherName", "scheduledAtEpochMs", "createdAt"]
+    },
+    "ClassSession": {
+      "title": "ClassSession",
+      "description": "Scheduled or live Meet class session created by a Teacher with a shareable join link, notes, and enrolled member UIDs.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string" },
+        "topic": { "type": "string" },
+        "agenda": { "type": "string" },
+        "meetLink": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "scheduledAtEpochMs": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UPCOMING", "LIVE", "COMPLETED"] },
+        "teacherId": { "type": "string" },
+        "teacherName": { "type": "string" },
+        "teacherWhatsapp": { "type": "string" },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subject", "topic", "agenda", "meetLink", "joinCode", "scheduledAtEpochMs", "durationMinutes", "status", "teacherId", "teacherName", "teacherWhatsapp", "notes", "memberUids", "createdAt", "updatedAt"]
+    },
+    "DoubtItem": {
+      "title": "DoubtItem",
+      "description": "Student question in a session's Doubt Queue with optional anonymity.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "question": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "anonymousPost": { "type": "boolean" },
+        "teacherId": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "ANSWERED"] },
+        "teacherReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "question", "studentId", "studentName", "anonymousPost", "teacherId", "status", "teacherReply", "createdAt", "updatedAt"]
+    },
+    "ConceptPoll": {
+      "title": "ConceptPoll",
+      "description": "Single-question multiple-choice Concept Check poll inside a session.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "correctOptionIndex": { "type": "integer" },
+        "optionCounts": { "type": "array" },
+        "voterIds": { "type": "array" },
+        "active": { "type": "boolean" },
+        "teacherId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "question", "options", "correctOptionIndex", "optionCounts", "voterIds", "active", "teacherId", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "In-app notice published by a Teacher for all signed-in users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "targetAll": { "type": "boolean" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "targetAll", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Study note uploaded by a Teacher under Science or Arts and optionally organized by class (Class 5 to Class 12) with text, pasted/uploaded image, or PDF attachment.",
+      "type": "object",
+      "properties": {
+        "stream": { "type": "string", "enum": ["SCIENCE", "ARTS"] },
+        "classLevel": { "type": "string", "enum": ["CLASS_5", "CLASS_6", "CLASS_7", "CLASS_8", "CLASS_9", "CLASS_10", "CLASS_11", "CLASS_12"] },
+        "subject": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "resourceUrl": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "pdfFileName": { "type": "string" },
+        "pdfSizeBytes": { "type": "integer" },
+        "pdfChunkCount": { "type": "integer" },
+        "targetAll": { "type": "boolean" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stream", "subject", "title", "content", "resourceUrl", "imageBase64", "pdfFileName", "pdfSizeBytes", "pdfChunkCount", "targetAll", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "NoteChunk": {
+      "title": "NoteChunk",
+      "description": "Chunked Base64 PDF payload segment for a StudyNote.",
+      "type": "object",
+      "properties": {
+        "index": { "type": "integer" },
+        "data": { "type": "string" },
+        "authorId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["index", "data", "authorId", "createdAt"]
+    },
+    "ExamPaper": {
+      "title": "ExamPaper",
+      "description": "Exam test created by a Teacher with a question paper photo and optional instructions.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string" },
+        "title": { "type": "string" },
+        "instructions": { "type": "string" },
+        "totalMarks": { "type": "integer" },
+        "questionImageBase64": { "type": "string" },
+        "targetAll": { "type": "boolean" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subject", "title", "instructions", "totalMarks", "questionImageBase64", "targetAll", "authorId", "authorName", "createdAt", "updatedAt"]
+    },
+    "ExamSubmission": {
+      "title": "ExamSubmission",
+      "description": "Student answer sheet photo and optional written text submitted for an ExamPaper, plus Teacher review marks and remarks.",
+      "type": "object",
+      "properties": {
+        "examId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "answerText": { "type": "string" },
+        "answerImageBase64": { "type": "string" },
+        "status": { "type": "string", "enum": ["SUBMITTED", "REVIEWED"] },
+        "marksObtained": { "type": "integer" },
+        "teacherRemarks": { "type": "string" },
+        "reviewedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["examId", "studentId", "studentName", "answerText", "answerImageBase64", "status", "marksObtained", "teacherRemarks", "reviewedByName", "createdAt", "updatedAt"]
+    },
+    "OwnerAccess": {
+      "title": "OwnerAccess",
+      "description": "Verified Owner access session record created with access code 44441.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "accessCode": { "type": "string" },
+        "verifiedAt": { "type": "string", "format": "date-time", "description": "Client writes FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "accessCode", "verifiedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles isolated to the signed-in user and verified Owner for counting/removal."
+    },
+    "/owners/{userId}": {
+      "schema": { "$ref": "#/entities/OwnerAccess" },
+      "description": "Verified Owner access records gated by access code 44441."
+    },
+    "/join_links/{joinCode}": {
+      "schema": { "$ref": "#/entities/JoinLink" },
+      "description": "Shareable teacher join links mapping join codes to class sessions."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ClassSession" },
+      "description": "Live and scheduled Meet sessions."
+    },
+    "/sessions/{sessionId}/doubts/{doubtId}": {
+      "schema": { "$ref": "#/entities/DoubtItem" },
+      "description": "Doubt Queue items for a session."
+    },
+    "/sessions/{sessionId}/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/ConceptPoll" },
+      "description": "Quick Concept Check polls for a session."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "In-app notices and WhatsApp broadcast archive."
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Teacher-uploaded study notes visible to students."
+    },
+    "/notes/{noteId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/NoteChunk" },
+      "description": "Chunked PDF data segments belonging to a StudyNote."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamPaper" },
+      "description": "Teacher-uploaded question paper photos for exam tests."
+    },
+    "/exams/{examId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/ExamSubmission" },
+      "description": "Student-uploaded answer sheets and teacher review marks/remarks."
+    }
+  }
+}

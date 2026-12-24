@@ -1,0 +1,537 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isActiveTeacher(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.role == 'TEACHER' &&
+        get(/databases/$(database)/documents/users/$(uid)).data.status == 'ACTIVE';
+    }
+
+    function isOwner() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'nikswag211@gmail.com') ||
+        exists(/databases/$(database)/documents/owners/$(request.auth.uid))
+      );
+    }
+
+    function isSessionMember(sessionId, uid) {
+      return exists(/databases/$(database)/documents/sessions/$(sessionId)) && (
+        get(/databases/$(database)/documents/sessions/$(sessionId)).data.teacherId == uid ||
+        uid in get(/databases/$(database)/documents/sessions/$(sessionId)).data.memberUids
+      );
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.role in ['TEACHER', 'STUDENT'] &&
+        data.status == 'ACTIVE' &&
+        data.whatsappPhone is string && data.whatsappPhone.size() <= 20 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidJoinLink(data) {
+      return data.joinCode is string && isValidId(data.joinCode) && data.joinCode.size() >= 4 && data.joinCode.size() <= 20 &&
+        data.sessionId is string && isValidId(data.sessionId) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 140 &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.scheduledAtEpochMs is int && data.scheduledAtEpochMs > 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSession(data) {
+      return data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 140 &&
+        data.agenda is string && data.agenda.size() <= 1000 &&
+        data.meetLink is string && data.meetLink.size() >= 5 && data.meetLink.size() <= 300 &&
+        data.joinCode is string && isValidId(data.joinCode) && data.joinCode.size() >= 4 && data.joinCode.size() <= 20 &&
+        data.scheduledAtEpochMs is int && data.scheduledAtEpochMs > 0 &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.status in ['UPCOMING', 'LIVE', 'COMPLETED'] &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 80 &&
+        data.teacherWhatsapp is string && data.teacherWhatsapp.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 10000 &&
+        isValidStringList(data.memberUids, 200) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDoubt(data) {
+      return data.sessionId is string && isValidId(data.sessionId) &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 600 &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.anonymousPost is bool &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+        data.status in ['OPEN', 'ANSWERED'] &&
+        data.teacherReply is string && data.teacherReply.size() <= 600 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPoll(data) {
+      return data.sessionId is string && isValidId(data.sessionId) &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 300 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 4 && data.options[0] is string &&
+        data.correctOptionIndex is int && data.correctOptionIndex >= -1 && data.correctOptionIndex <= 3 &&
+        data.optionCounts is list && data.optionCounts.size() == data.options.size() && data.optionCounts[0] is int &&
+        isValidStringList(data.voterIds, 200) &&
+        data.active is bool &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.targetAll is bool &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNoteClassLevel(level) {
+      return level in ['CLASS_5', 'CLASS_6', 'CLASS_7', 'CLASS_8', 'CLASS_9', 'CLASS_10', 'CLASS_11', 'CLASS_12'];
+    }
+
+    function isValidStudyNote(data) {
+      return data.stream in ['SCIENCE', 'ARTS'] &&
+        (!('classLevel' in data) || isValidNoteClassLevel(data.classLevel)) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.content is string && data.content.size() <= 15000 &&
+        data.resourceUrl is string && data.resourceUrl.size() <= 500 &&
+        data.imageBase64 is string && data.imageBase64.size() <= 400000 &&
+        data.pdfFileName is string && data.pdfFileName.size() <= 160 &&
+        data.pdfSizeBytes is int && data.pdfSizeBytes >= 0 && data.pdfSizeBytes <= 4194304 &&
+        data.pdfChunkCount is int && data.pdfChunkCount >= 0 && data.pdfChunkCount <= 16 &&
+        (data.content.size() >= 1 || data.resourceUrl.size() >= 1 || data.imageBase64.size() >= 1 || (data.pdfFileName.size() >= 1 && data.pdfChunkCount >= 1)) &&
+        data.targetAll is bool &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExamPaper(data) {
+      return data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.instructions is string && data.instructions.size() <= 1000 &&
+        data.totalMarks is int && data.totalMarks >= 1 && data.totalMarks <= 1000 &&
+        data.questionImageBase64 is string && data.questionImageBase64.size() >= 1 && data.questionImageBase64.size() <= 400000 &&
+        data.targetAll is bool &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidExamSubmission(data) {
+      return data.examId is string && isValidId(data.examId) &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.answerText is string && data.answerText.size() <= 5000 &&
+        data.answerImageBase64 is string && data.answerImageBase64.size() <= 400000 &&
+        (data.answerImageBase64.size() >= 1 || data.answerText.size() >= 1) &&
+        data.status in ['SUBMITTED', 'REVIEWED'] &&
+        data.marksObtained is int && data.marksObtained >= -1 && data.marksObtained <= 1000 &&
+        data.teacherRemarks is string && data.teacherRemarks.size() <= 600 &&
+        data.reviewedByName is string && data.reviewedByName.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 4. Collection Rules
+
+    // /owners/{userId} - Verified Owner access code registry (44441)
+    match /owners/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create, update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().accessCode == '44441' &&
+        incoming().keys().hasAll(['userId', 'accessCode', 'verifiedAt']) &&
+        incoming().keys().hasOnly(['userId', 'accessCode', 'verifiedAt']) &&
+        incoming().verifiedAt is timestamp &&
+        incoming().verifiedAt <= request.time;
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // /users/{userId} - PII isolated to the signed-in user or verified Owner; anyone can choose TEACHER or STUDENT
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isOwner());
+      allow list: if isSignedIn() && isOwner() && resource.data.role in ['TEACHER', 'STUDENT'];
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'status', 'whatsappPhone', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'status', 'whatsappPhone', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'whatsappPhone', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner();
+    }
+
+    // /join_links/{joinCode}
+    match /join_links/{joinCode} {
+      allow get: if isSignedIn() && isValidId(joinCode);
+      allow list: if isSignedIn() && resource.data.teacherId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidId(joinCode) &&
+        incoming().joinCode == joinCode &&
+        incoming().keys().hasAll(['joinCode', 'sessionId', 'subject', 'topic', 'teacherId', 'teacherName', 'scheduledAtEpochMs', 'createdAt']) &&
+        incoming().keys().hasOnly(['joinCode', 'sessionId', 'subject', 'topic', 'teacherId', 'teacherName', 'scheduledAtEpochMs', 'createdAt']) &&
+        isValidJoinLink(incoming()) &&
+        incoming().teacherId == request.auth.uid &&
+        isActiveTeacher(request.auth.uid);
+      allow update: if isSignedIn() &&
+        isValidId(joinCode) &&
+        existing().teacherId == request.auth.uid &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().createdAt == existing().createdAt &&
+        isValidJoinLink(incoming());
+      allow delete: if isSignedIn() && isValidId(joinCode) && existing().teacherId == request.auth.uid;
+    }
+
+    // /sessions/{sessionId}
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() &&
+        isValidId(sessionId) &&
+        (request.auth.uid == existing().teacherId || request.auth.uid in existing().memberUids);
+
+      allow list: if isSignedIn() &&
+        (resource.data.teacherId == request.auth.uid || request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+        isValidId(sessionId) &&
+        incoming().keys().hasAll(['subject', 'topic', 'agenda', 'meetLink', 'joinCode', 'scheduledAtEpochMs', 'durationMinutes', 'status', 'teacherId', 'teacherName', 'teacherWhatsapp', 'notes', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['subject', 'topic', 'agenda', 'meetLink', 'joinCode', 'scheduledAtEpochMs', 'durationMinutes', 'status', 'teacherId', 'teacherName', 'teacherWhatsapp', 'notes', 'memberUids', 'createdAt', 'updatedAt']) &&
+        isValidSession(incoming()) &&
+        incoming().teacherId == request.auth.uid &&
+        isActiveTeacher(request.auth.uid);
+
+      allow update: if isSignedIn() &&
+        isValidId(sessionId) &&
+        isValidSession(incoming()) &&
+        incoming().teacherId == existing().teacherId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().createdAt == existing().createdAt && (
+          (request.auth.uid == existing().teacherId && existing().status != 'COMPLETED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'topic', 'agenda', 'meetLink', 'scheduledAtEpochMs', 'durationMinutes', 'status', 'teacherWhatsapp', 'notes', 'memberUids', 'updatedAt'])) ||
+          (request.auth.uid == existing().teacherId && existing().status == 'COMPLETED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt'])) ||
+          (!(request.auth.uid in existing().memberUids) &&
+            (request.auth.uid in incoming().memberUids) &&
+            incoming().memberUids.hasAll(existing().memberUids) &&
+            incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/join_links/$(existing().joinCode)))
+        );
+
+      allow delete: if isSignedIn() && isValidId(sessionId) && request.auth.uid == existing().teacherId;
+
+      // /sessions/{sessionId}/doubts/{doubtId}
+      match /doubts/{doubtId} {
+        allow get: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(doubtId) &&
+          (request.auth.uid == existing().teacherId || request.auth.uid == existing().studentId || isSessionMember(sessionId, request.auth.uid));
+
+        allow list: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isSessionMember(sessionId, request.auth.uid);
+
+        allow create: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(doubtId) &&
+          incoming().sessionId == sessionId &&
+          incoming().studentId == request.auth.uid &&
+          incoming().status == 'OPEN' &&
+          incoming().keys().hasAll(['sessionId', 'question', 'studentId', 'studentName', 'anonymousPost', 'teacherId', 'status', 'teacherReply', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['sessionId', 'question', 'studentId', 'studentName', 'anonymousPost', 'teacherId', 'status', 'teacherReply', 'createdAt', 'updatedAt']) &&
+          isValidDoubt(incoming()) &&
+          isSessionMember(sessionId, request.auth.uid);
+
+        allow update: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(doubtId) &&
+          isValidDoubt(incoming()) &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().studentId == existing().studentId &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().createdAt == existing().createdAt &&
+          request.auth.uid == existing().teacherId &&
+          existing().status != 'ANSWERED' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'teacherReply', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(sessionId) && isValidId(doubtId) &&
+          (request.auth.uid == existing().studentId || request.auth.uid == existing().teacherId);
+      }
+
+      // /sessions/{sessionId}/polls/{pollId}
+      match /polls/{pollId} {
+        allow get: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(pollId) &&
+          (request.auth.uid == existing().teacherId || isSessionMember(sessionId, request.auth.uid));
+
+        allow list: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isSessionMember(sessionId, request.auth.uid);
+
+        allow create: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(pollId) &&
+          incoming().sessionId == sessionId &&
+          incoming().keys().hasAll(['sessionId', 'question', 'options', 'correctOptionIndex', 'optionCounts', 'voterIds', 'active', 'teacherId', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['sessionId', 'question', 'options', 'correctOptionIndex', 'optionCounts', 'voterIds', 'active', 'teacherId', 'createdAt', 'updatedAt']) &&
+          isValidPoll(incoming()) &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          incoming().teacherId == request.auth.uid &&
+          isActiveTeacher(request.auth.uid);
+
+        allow update: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(pollId) &&
+          isValidPoll(incoming()) &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().teacherId == existing().teacherId &&
+          incoming().question == existing().question &&
+          incoming().options == existing().options &&
+          incoming().correctOptionIndex == existing().correctOptionIndex &&
+          incoming().createdAt == existing().createdAt && (
+            (request.auth.uid == existing().teacherId &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
+            (existing().active == true &&
+              isSessionMember(sessionId, request.auth.uid) &&
+              !(request.auth.uid in existing().voterIds) &&
+              (request.auth.uid in incoming().voterIds) &&
+              incoming().voterIds.hasAll(existing().voterIds) &&
+              incoming().voterIds.size() == existing().voterIds.size() + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['optionCounts', 'voterIds', 'updatedAt']))
+          );
+
+        allow delete: if isSignedIn() && isValidId(sessionId) && isValidId(pollId) && request.auth.uid == existing().teacherId;
+      }
+    }
+
+    // /announcements/{announcementId}
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() &&
+        isValidId(announcementId) &&
+        existing().targetAll == true;
+
+      allow list: if isSignedIn() &&
+        resource.data.targetAll == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(announcementId) &&
+        isActiveTeacher(request.auth.uid) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'body', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['title', 'body', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        isValidAnnouncement(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(announcementId) &&
+        existing().authorId == request.auth.uid &&
+        isValidAnnouncement(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'targetAll', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(announcementId) &&
+        (existing().authorId == request.auth.uid || isActiveTeacher(request.auth.uid));
+    }
+
+    // /notes/{noteId} - Teacher-uploaded study notes readable by signed-in students
+    match /notes/{noteId} {
+      allow get: if isSignedIn() &&
+        isValidId(noteId) &&
+        existing().targetAll == true;
+
+      allow list: if isSignedIn() &&
+        resource.data.targetAll == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(noteId) &&
+        isActiveTeacher(request.auth.uid) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().targetAll == true &&
+        incoming().keys().hasAll(['stream', 'subject', 'title', 'content', 'resourceUrl', 'imageBase64', 'pdfFileName', 'pdfSizeBytes', 'pdfChunkCount', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['stream', 'classLevel', 'subject', 'title', 'content', 'resourceUrl', 'imageBase64', 'pdfFileName', 'pdfSizeBytes', 'pdfChunkCount', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        isValidStudyNote(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(noteId) &&
+        existing().authorId == request.auth.uid &&
+        isValidStudyNote(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['stream', 'classLevel', 'subject', 'title', 'content', 'resourceUrl', 'imageBase64', 'pdfFileName', 'pdfSizeBytes', 'pdfChunkCount', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(noteId) &&
+        (existing().authorId == request.auth.uid || isActiveTeacher(request.auth.uid));
+
+      // /notes/{noteId}/chunks/{chunkId} - PDF attachment data chunks
+      match /chunks/{chunkId} {
+        allow get, list: if isSignedIn() &&
+          isValidId(noteId) &&
+          exists(/databases/$(database)/documents/notes/$(noteId)) &&
+          get(/databases/$(database)/documents/notes/$(noteId)).data.targetAll == true;
+
+        allow create: if isSignedIn() &&
+          isValidId(noteId) &&
+          isValidId(chunkId) &&
+          isActiveTeacher(request.auth.uid) &&
+          incoming().authorId == request.auth.uid &&
+          incoming().keys().hasAll(['index', 'data', 'authorId', 'createdAt']) &&
+          incoming().keys().hasOnly(['index', 'data', 'authorId', 'createdAt']) &&
+          incoming().index is int && incoming().index >= 0 && incoming().index <= 15 &&
+          incoming().data is string && incoming().data.size() >= 1 && incoming().data.size() <= 450000 &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time;
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+          isValidId(noteId) &&
+          isValidId(chunkId) &&
+          (existing().authorId == request.auth.uid || isActiveTeacher(request.auth.uid));
+      }
+    }
+
+    // /exams/{examId} - Teacher-uploaded question photo papers & Student-uploaded answer sheets
+    match /exams/{examId} {
+      allow get: if isSignedIn() &&
+        isValidId(examId) &&
+        existing().targetAll == true;
+
+      allow list: if isSignedIn() &&
+        resource.data.targetAll == true;
+
+      allow create: if isSignedIn() &&
+        isValidId(examId) &&
+        isActiveTeacher(request.auth.uid) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().targetAll == true &&
+        incoming().keys().hasAll(['subject', 'title', 'instructions', 'totalMarks', 'questionImageBase64', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['subject', 'title', 'instructions', 'totalMarks', 'questionImageBase64', 'targetAll', 'authorId', 'authorName', 'createdAt', 'updatedAt']) &&
+        isValidExamPaper(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(examId) &&
+        isActiveTeacher(request.auth.uid) &&
+        isValidExamPaper(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'title', 'instructions', 'totalMarks', 'questionImageBase64', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(examId) &&
+        (existing().authorId == request.auth.uid || isActiveTeacher(request.auth.uid));
+
+      // /exams/{examId}/submissions/{submissionId} - Student answers isolated to student owner + active teachers
+      match /submissions/{submissionId} {
+        allow get: if isSignedIn() &&
+          isValidId(examId) &&
+          isValidId(submissionId) &&
+          (request.auth.uid == submissionId || isActiveTeacher(request.auth.uid));
+
+        allow list: if isSignedIn() &&
+          isValidId(examId) &&
+          (isActiveTeacher(request.auth.uid) || resource.data.studentId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+          isValidId(examId) &&
+          isValidId(submissionId) &&
+          submissionId == request.auth.uid &&
+          incoming().examId == examId &&
+          incoming().studentId == request.auth.uid &&
+          incoming().status == 'SUBMITTED' &&
+          incoming().marksObtained == -1 &&
+          incoming().teacherRemarks == '' &&
+          incoming().reviewedByName == '' &&
+          exists(/databases/$(database)/documents/exams/$(examId)) &&
+          incoming().keys().hasAll(['examId', 'studentId', 'studentName', 'answerText', 'answerImageBase64', 'status', 'marksObtained', 'teacherRemarks', 'reviewedByName', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['examId', 'studentId', 'studentName', 'answerText', 'answerImageBase64', 'status', 'marksObtained', 'teacherRemarks', 'reviewedByName', 'createdAt', 'updatedAt']) &&
+          isValidExamSubmission(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidId(examId) &&
+          isValidId(submissionId) &&
+          isValidExamSubmission(incoming()) &&
+          incoming().examId == existing().examId &&
+          incoming().studentId == existing().studentId &&
+          incoming().createdAt == existing().createdAt && (
+            (request.auth.uid == submissionId &&
+              existing().status == 'SUBMITTED' &&
+              incoming().status == 'SUBMITTED' &&
+              incoming().marksObtained == -1 &&
+              incoming().teacherRemarks == '' &&
+              incoming().reviewedByName == '' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'answerText', 'answerImageBase64', 'updatedAt'])) ||
+            (isActiveTeacher(request.auth.uid) &&
+              incoming().status == 'REVIEWED' &&
+              incoming().marksObtained >= 0 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marksObtained', 'teacherRemarks', 'reviewedByName', 'updatedAt']))
+          );
+
+        allow delete: if isSignedIn() &&
+          isValidId(examId) &&
+          isValidId(submissionId) &&
+          (request.auth.uid == submissionId || isActiveTeacher(request.auth.uid));
+      }
+    }
+  }
+}

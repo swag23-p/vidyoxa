@@ -1,0 +1,6 @@
+{
+  "name": "VIDYOXA",
+  "description": "Educational companion hub for live online classes, batch communication, and AI study aids.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
